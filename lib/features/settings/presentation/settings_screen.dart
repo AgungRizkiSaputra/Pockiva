@@ -92,6 +92,21 @@ class SettingsScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
+                if (profile != null)
+                  IconButton(
+                    key: const Key('edit_profile_name_button'),
+                    tooltip: 'Ubah Nama',
+                    onPressed: () => _showEditNameSheet(
+                      context,
+                      ref,
+                      profile.fullName,
+                    ),
+                    icon: Icon(
+                      Icons.edit_outlined,
+                      size: 20,
+                      color: palette.sageText,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -358,6 +373,23 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _showEditNameSheet(
+    BuildContext context,
+    WidgetRef ref,
+    String currentName,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _EditNameSheet(
+        initialName: currentName,
+        hostMessenger: ScaffoldMessenger.maybeOf(context),
+      ),
+    );
+  }
+
   Future<void> _pickReminderHour(
     BuildContext context,
     WidgetRef ref,
@@ -423,6 +455,143 @@ class SettingsScreen extends ConsumerWidget {
     if (confirmed == true) {
       await ref.read(authControllerProvider.notifier).signOut();
     }
+  }
+}
+
+class _EditNameSheet extends ConsumerStatefulWidget {
+  const _EditNameSheet({
+    required this.initialName,
+    required this.hostMessenger,
+  });
+
+  final String initialName;
+  final ScaffoldMessengerState? hostMessenger;
+
+  @override
+  ConsumerState<_EditNameSheet> createState() => _EditNameSheetState();
+}
+
+class _EditNameSheetState extends ConsumerState<_EditNameSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameCtrl;
+  bool _saving = false;
+  String? _errorMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        AppTokens.space24,
+        AppTokens.space16,
+        AppTokens.space24,
+        MediaQuery.viewInsetsOf(context).bottom + AppTokens.space24,
+      ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Ubah Nama Profil',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: AppTokens.space16),
+            TextFormField(
+              controller: _nameCtrl,
+              maxLength: 60,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Nama Lengkap',
+                counterText: '',
+              ),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Nama wajib diisi.' : null,
+            ),
+            if (_errorMsg != null) ...[
+              const SizedBox(height: AppTokens.space12),
+              Text(
+                _errorMsg!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: palette.danger,
+                    ),
+              ),
+            ],
+            const SizedBox(height: AppTokens.space24),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: palette.fabAccent,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              onPressed: _saving
+                  ? null
+                  : () async {
+                      if (!(_formKey.currentState?.validate() ?? false)) {
+                        return;
+                      }
+                      setState(() {
+                        _saving = true;
+                        _errorMsg = null;
+                      });
+                      final nav = Navigator.of(context);
+                      final focusScope = FocusScope.of(context);
+                      final err = await ref
+                          .read(authControllerProvider.notifier)
+                          .updateFullName(_nameCtrl.text);
+                      if (!mounted) return;
+                      if (err != null) {
+                        setState(() {
+                          _saving = false;
+                          _errorMsg = err;
+                        });
+                        return;
+                      }
+                      focusScope.unfocus();
+                      nav.pop();
+                      widget.hostMessenger?.showSnackBar(
+                        const SnackBar(
+                          content: Text('Nama profil berhasil diperbarui.'),
+                        ),
+                      );
+                    },
+              child: _saving
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text(
+                      'Simpan Nama',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

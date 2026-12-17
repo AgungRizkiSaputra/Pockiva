@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../application/auth_controller.dart';
 
 final splashDoneProvider = StateProvider<bool>((ref) => false);
 
@@ -26,6 +27,18 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   late final Animation<double> _exitFadeAnimation;
   late final Animation<double> _exitScaleAnimation;
+
+  bool _holdCompleted = false;
+  bool _exitStarted = false;
+
+  void _tryStartExit() {
+    if (!mounted || _exitStarted || !_holdCompleted) return;
+    final authStatus = ref.read(authControllerProvider).status;
+    if (authStatus == AuthStatus.loading) return;
+
+    _exitStarted = true;
+    _exitController.forward();
+  }
 
   @override
   void initState() {
@@ -87,7 +100,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         // Hold on screen for 1.4 seconds before initiating smooth exit dissolve
         Future.delayed(const Duration(milliseconds: 1400), () {
           if (mounted) {
-            _exitController.forward();
+            _holdCompleted = true;
+            _tryStartExit();
           }
         });
       }
@@ -111,6 +125,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AuthControllerState>(authControllerProvider, (_, next) {
+      if (next.status != AuthStatus.loading) {
+        _tryStartExit();
+      }
+    });
+
     final palette = context.palette;
     final textTheme = Theme.of(context).textTheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;

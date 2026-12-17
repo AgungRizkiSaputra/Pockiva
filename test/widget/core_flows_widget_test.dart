@@ -289,4 +289,57 @@ void main() {
 
     authRepo.dispose();
   });
+
+  testWidgets('SavingsProgressScreen: Ubah Target saves without framework error', (tester) async {
+    setViewport(tester, const Size(412, 915));
+
+    final authRepo = FakeAuthRepository(
+      signedIn: true,
+      configuredPin: '482915',
+      initialProfile: const UserProfile(
+        id: 'user-test-2',
+        email: 'agung@example.com',
+        fullName: 'Agung',
+        hasPin: true,
+        savingsTarget: 5000000,
+        savingsTargetTitle: 'Dana Darurat',
+        onboardingCompleted: true,
+        notificationsEnabled: true,
+        reminderHour: 20,
+      ),
+    );
+    final txRepo = FakeTransactionRepository();
+    final app = await buildTestApp(authRepo: authRepo, txRepo: txRepo);
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+
+    // Advance past splash + enter PIN
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    for (final d in ['4', '8', '2', '9', '1', '5']) {
+      await tester.tap(find.byKey(Key('pin_key_$d')));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    // Navigate to Progres tab
+    await tester.tap(find.text('Progres'));
+    await tester.pumpAndSettle();
+
+    // Tap Ubah Target
+    await tester.tap(find.text('Ubah Target'));
+    await tester.pumpAndSettle();
+
+    // Edit title & amount
+    await tester.enterText(find.widgetWithText(TextFormField, 'Dana Darurat'), 'Liburan Jepang');
+    await tester.enterText(find.widgetWithText(TextFormField, '5000000'), '10000000');
+    await tester.pump();
+
+    // Tap Simpan Target
+    await tester.tap(find.text('Simpan Target'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Liburan Jepang'), findsOneWidget);
+    authRepo.dispose();
+  });
 }

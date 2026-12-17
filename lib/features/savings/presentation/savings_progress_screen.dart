@@ -433,185 +433,232 @@ class SavingsProgressScreen extends ConsumerWidget {
     final profile = ref.read(authControllerProvider).profile;
     if (profile == null) return;
 
-    final formKey = GlobalKey<FormState>();
-    final titleCtrl = TextEditingController(text: profile.savingsTargetTitle);
-    final amountCtrl = TextEditingController(
-      text: profile.savingsTarget > 0
-          ? profile.savingsTarget.round().toString()
-          : '',
-    );
-    DateTime? deadline = profile.savingsTargetDeadline;
-    bool saving = false;
-    String? errorMsg;
-
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppTokens.space24,
-                AppTokens.space16,
-                AppTokens.space24,
-                MediaQuery.viewInsetsOf(ctx).bottom + AppTokens.space24,
+      builder: (_) => _EditTargetSheet(
+        initialTitle: profile.savingsTargetTitle,
+        initialTarget: profile.savingsTarget,
+        initialDeadline: profile.savingsTargetDeadline,
+        hostMessenger: ScaffoldMessenger.maybeOf(context),
+      ),
+    );
+  }
+}
+
+class _EditTargetSheet extends ConsumerStatefulWidget {
+  const _EditTargetSheet({
+    required this.initialTitle,
+    required this.initialTarget,
+    required this.initialDeadline,
+    required this.hostMessenger,
+  });
+
+  final String initialTitle;
+  final double initialTarget;
+  final DateTime? initialDeadline;
+  final ScaffoldMessengerState? hostMessenger;
+
+  @override
+  ConsumerState<_EditTargetSheet> createState() => _EditTargetSheetState();
+}
+
+class _EditTargetSheetState extends ConsumerState<_EditTargetSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _amountCtrl;
+  DateTime? _deadline;
+  bool _saving = false;
+  String? _errorMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleCtrl = TextEditingController(text: widget.initialTitle);
+    _amountCtrl = TextEditingController(
+      text: widget.initialTarget > 0
+          ? widget.initialTarget.round().toString()
+          : '',
+    );
+    _deadline = widget.initialDeadline;
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _amountCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        AppTokens.space24,
+        AppTokens.space16,
+        AppTokens.space24,
+        MediaQuery.viewInsetsOf(context).bottom + AppTokens.space24,
+      ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Ubah Target Tabungan',
+              style: textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
               ),
-              child: Form(
-                key: formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Ubah Target Tabungan',
-                      style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+            ),
+            const SizedBox(height: AppTokens.space16),
+            TextFormField(
+              controller: _titleCtrl,
+              maxLength: InputValidators.maxTargetTitleLength,
+              decoration: const InputDecoration(
+                labelText: 'Nama Target',
+                counterText: '',
+              ),
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? 'Nama target wajib diisi.'
+                  : null,
+            ),
+            const SizedBox(height: AppTokens.space12),
+            TextFormField(
+              controller: _amountCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'Nominal Target (Rp)',
+                prefixText: 'Rp ',
+              ),
+              validator: (v) => InputValidators.validateSavingsTarget(
+                InputValidators.parseKeypadAmount(v ?? ''),
+              ),
+            ),
+            const SizedBox(height: AppTokens.space12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final now = DateTime.now();
+                      final tomorrow = DateTime(now.year, now.month, now.day)
+                          .add(const Duration(days: 1));
+                      final lastDate = tomorrow.add(const Duration(days: 3650));
+                      final initialDate = (_deadline != null &&
+                              !_deadline!.isBefore(tomorrow) &&
+                              !_deadline!.isAfter(lastDate))
+                          ? _deadline!
+                          : tomorrow.add(const Duration(days: 89));
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: initialDate,
+                        firstDate: tomorrow,
+                        lastDate: lastDate,
+                      );
+                      if (picked != null && mounted) {
+                        setState(() => _deadline = picked);
+                      }
+                    },
+                    icon: const Icon(Icons.calendar_today_outlined, size: 16),
+                    label: Text(
+                      _deadline != null
+                          ? DateFormatter.formatDayMonthYear(_deadline!)
+                          : 'Atur Tenggat (Opsional)',
                     ),
-                    const SizedBox(height: AppTokens.space16),
-                    TextFormField(
-                      controller: titleCtrl,
-                      maxLength: InputValidators.maxTargetTitleLength,
-                      decoration: const InputDecoration(
-                        labelText: 'Nama Target',
-                        counterText: '',
-                      ),
-                      validator: (v) => (v == null || v.trim().isEmpty)
-                          ? 'Nama target wajib diisi.'
-                          : null,
-                    ),
-                    const SizedBox(height: AppTokens.space12),
-                    TextFormField(
-                      controller: amountCtrl,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(
-                        labelText: 'Nominal Target (Rp)',
-                        prefixText: 'Rp ',
-                      ),
-                      validator: (v) => InputValidators.validateSavingsTarget(
-                        InputValidators.parseKeypadAmount(v ?? ''),
-                      ),
-                    ),
-                    const SizedBox(height: AppTokens.space12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () async {
-                              final now = DateTime.now();
-                              final picked = await showDatePicker(
-                                context: ctx,
-                                initialDate:
-                                    deadline ?? now.add(const Duration(days: 90)),
-                                firstDate: now.add(const Duration(days: 1)),
-                                lastDate: now.add(const Duration(days: 3650)),
-                              );
-                              if (picked != null) {
-                                setModalState(() => deadline = picked);
-                              }
-                            },
-                            icon: const Icon(Icons.calendar_today_outlined, size: 16),
-                            label: Text(
-                              deadline != null
-                                  ? DateFormatter.formatDayMonthYear(deadline!)
-                                  : 'Atur Tenggat (Opsional)',
-                            ),
-                          ),
-                        ),
-                        if (deadline != null)
-                          IconButton(
-                            tooltip: 'Hapus tenggat',
-                            onPressed: () => setModalState(() => deadline = null),
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                      ],
-                    ),
-                    if (errorMsg != null) ...[
-                      const SizedBox(height: AppTokens.space12),
-                      Text(
-                        errorMsg!,
-                        style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                              color: ctx.palette.danger,
-                            ),
-                      ),
-                    ],
-                    const SizedBox(height: AppTokens.space24),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: ctx.palette.fabAccent,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: saving
-                          ? null
-                          : () async {
-                              if (!(formKey.currentState?.validate() ?? false)) {
-                                return;
-                              }
-                              setModalState(() {
-                                saving = true;
-                                errorMsg = null;
-                              });
-                              final err = await ref
-                                  .read(authControllerProvider.notifier)
-                                  .updateSavingsTarget(
-                                    savingsTarget:
-                                        InputValidators.parseKeypadAmount(
-                                      amountCtrl.text,
-                                    ),
-                                    targetTitle:
-                                        InputValidators.sanitizeTargetTitle(
-                                      titleCtrl.text,
-                                    ),
-                                    deadline: deadline,
-                                    clearDeadline: deadline == null,
-                                  );
-                              if (!ctx.mounted) return;
-                              if (err != null) {
-                                setModalState(() {
-                                  saving = false;
-                                  errorMsg = err;
-                                });
-                                return;
-                              }
-                              Navigator.of(ctx).pop();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Target tabungan berhasil diperbarui.'),
-                                ),
-                              );
-                            },
-                      child: saving
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text(
-                              'Simpan Target',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                    ),
-                  ],
+                  ),
+                ),
+                if (_deadline != null)
+                  IconButton(
+                    tooltip: 'Hapus tenggat',
+                    onPressed: () => setState(() => _deadline = null),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+              ],
+            ),
+            if (_errorMsg != null) ...[
+              const SizedBox(height: AppTokens.space12),
+              Text(
+                _errorMsg!,
+                style: textTheme.bodySmall?.copyWith(
+                  color: palette.danger,
                 ),
               ),
-            );
-          },
-        );
-      },
+            ],
+            const SizedBox(height: AppTokens.space24),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: palette.fabAccent,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              onPressed: _saving
+                  ? null
+                  : () async {
+                      if (!(_formKey.currentState?.validate() ?? false)) {
+                        return;
+                      }
+                      setState(() {
+                        _saving = true;
+                        _errorMsg = null;
+                      });
+                      final nav = Navigator.of(context);
+                      final focusScope = FocusScope.of(context);
+                      final err = await ref
+                          .read(authControllerProvider.notifier)
+                          .updateSavingsTarget(
+                            savingsTarget: InputValidators.parseKeypadAmount(
+                              _amountCtrl.text,
+                            ),
+                            targetTitle: InputValidators.sanitizeTargetTitle(
+                              _titleCtrl.text,
+                            ),
+                            deadline: _deadline,
+                            clearDeadline: _deadline == null,
+                          );
+                      if (!mounted) return;
+                      if (err != null) {
+                        setState(() {
+                          _saving = false;
+                          _errorMsg = err;
+                        });
+                        return;
+                      }
+                      focusScope.unfocus();
+                      nav.pop();
+                      widget.hostMessenger?.showSnackBar(
+                        const SnackBar(
+                          content: Text('Target tabungan berhasil diperbarui.'),
+                        ),
+                      );
+                    },
+              child: _saving
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text(
+                      'Simpan Target',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+            ),
+          ],
+        ),
+      ),
     );
-
-    titleCtrl.dispose();
-    amountCtrl.dispose();
   }
 }
 

@@ -131,7 +131,8 @@ class SupabaseAuthRepository implements AuthRepository {
             'notifications_enabled, reminder_hour',
           )
           .eq('id', uid)
-          .maybeSingle();
+          .maybeSingle()
+          .timeout(const Duration(seconds: 5));
 
       // Retry briefly once in case the auth trigger just finished provisioning
       if (data == null) {
@@ -144,7 +145,8 @@ class SupabaseAuthRepository implements AuthRepository {
               'notifications_enabled, reminder_hour',
             )
             .eq('id', uid)
-            .maybeSingle();
+            .maybeSingle()
+            .timeout(const Duration(seconds: 5));
       }
 
       if (data == null) {
@@ -221,7 +223,8 @@ class SupabaseAuthRepository implements AuthRepository {
             'savings_target_title, savings_target_deadline, onboarding_completed, '
             'notifications_enabled, reminder_hour',
           )
-          .single();
+          .single()
+          .timeout(const Duration(seconds: 8));
 
       final profile = UserProfile.fromJson(data);
       await _storage.write(

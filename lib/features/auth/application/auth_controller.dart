@@ -453,6 +453,22 @@ class AuthController extends StateNotifier<AuthControllerState> {
     }
   }
 
+  Future<String?> updateFullName(String fullName) async {
+    final repo = _repository;
+    if (repo == null) return 'Backend belum terkonfigurasi.';
+
+    final cleaned = fullName.trim();
+    if (cleaned.isEmpty) return 'Nama tidak boleh kosong.';
+
+    try {
+      final updated = await repo.updateProfile(fullName: cleaned);
+      state = state.copyWith(profile: updated);
+      return null;
+    } catch (e) {
+      return ErrorMapper.toUserMessage(e);
+    }
+  }
+
   Future<String?> updateSavingsTarget({
     required double savingsTarget,
     required String targetTitle,

@@ -18,6 +18,7 @@ class TransactionDetailSheet extends ConsumerStatefulWidget {
   static Future<void> show(BuildContext context, TransactionItem item) {
     return showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       useSafeArea: true,
       builder: (_) => TransactionDetailSheet(item: item),
     );

@@ -12,7 +12,7 @@ class ErrorMapper {
       return error.message;
     }
 
-    if (error is SocketException || error is TimeoutException) {
+    if (isNetworkError(error)) {
       return 'Koneksi internet tidak tersedia. Periksa jaringan Anda lalu coba lagi.';
     }
 
