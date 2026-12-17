@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 class CurrencyFormatter {
@@ -119,5 +120,34 @@ class DateFormatter {
     if (hour < 15) return 'Selamat siang';
     if (hour < 18) return 'Selamat sore';
     return 'Selamat malam';
+  }
+}
+
+/// Formats numeric input with Indonesian thousand-separator dots (`500.000`, `1.000.000`).
+class ThousandsSeparatorInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) {
+      return const TextEditingValue(
+        text: '',
+        selection: TextSelection.collapsed(offset: 0),
+      );
+    }
+
+    final capped = digits.length > 12 ? digits.substring(0, 12) : digits;
+    final parsed = int.tryParse(capped) ?? 0;
+    final formatted = CurrencyFormatter.formatPlainNumber(parsed);
+
+    final rightOffset = newValue.text.length - newValue.selection.extentOffset;
+    final nextOffset = (formatted.length - rightOffset).clamp(0, formatted.length);
+
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: nextOffset),
+    );
   }
 }

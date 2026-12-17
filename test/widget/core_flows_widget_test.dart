@@ -11,8 +11,10 @@ import 'package:tabungan_pribadi/features/auth/data/auth_repository.dart';
 import 'package:tabungan_pribadi/features/auth/domain/user_profile.dart';
 import 'package:tabungan_pribadi/features/gamification/data/gamification_repository.dart';
 import 'package:tabungan_pribadi/features/gamification/domain/gamification_models.dart';
+import 'package:tabungan_pribadi/features/savings/data/savings_pocket_repository.dart';
 import 'package:tabungan_pribadi/features/transactions/data/transaction_repository.dart';
 import 'package:tabungan_pribadi/features/transactions/domain/transaction_category.dart';
+import 'package:tabungan_pribadi/features/transactions/domain/transaction_item.dart';
 import '../helpers/fakes.dart';
 
 void main() {
@@ -34,6 +36,7 @@ void main() {
     required FakeAuthRepository authRepo,
     required FakeTransactionRepository txRepo,
     FakeGamificationRepository? gamificationRepo,
+    FakeSavingsPocketRepository? pocketRepo,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -47,6 +50,9 @@ void main() {
         transactionRepositoryProvider.overrideWithValue(txRepo),
         gamificationRepositoryProvider.overrideWithValue(
           gamificationRepo ?? FakeGamificationRepository(),
+        ),
+        savingsPocketRepositoryProvider.overrideWithValue(
+          pocketRepo ?? FakeSavingsPocketRepository(),
         ),
       ],
       child: const TabunganPribadiApp(),
@@ -332,7 +338,7 @@ void main() {
 
     // Edit title & amount
     await tester.enterText(find.widgetWithText(TextFormField, 'Dana Darurat'), 'Liburan Jepang');
-    await tester.enterText(find.widgetWithText(TextFormField, '5000000'), '10000000');
+    await tester.enterText(find.widgetWithText(TextFormField, '5.000.000'), '10000000');
     await tester.pump();
 
     // Tap Simpan Target
@@ -340,6 +346,313 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Liburan Jepang'), findsOneWidget);
+    authRepo.dispose();
+  });
+
+  testWidgets('Multi-Target Pockets: Create pocket and allocate savings balance', (tester) async {
+    setViewport(tester, const Size(412, 915));
+
+    final authRepo = FakeAuthRepository(
+      signedIn: true,
+      configuredPin: '482915',
+      initialProfile: const UserProfile(
+        id: 'user-test-3',
+        email: 'agung@example.com',
+        fullName: 'Agung',
+        hasPin: true,
+        savingsTarget: 5000000,
+        savingsTargetTitle: 'Dana Darurat',
+        onboardingCompleted: true,
+        notificationsEnabled: true,
+        reminderHour: 20,
+      ),
+    );
+    final txRepo = FakeTransactionRepository(
+      seed: [
+        TransactionItem(
+          id: 'tx-seed-1',
+          userId: 'user-test-3',
+          type: TransactionType.saving,
+          amount: 1000000,
+          category: 'salary',
+          occurredAt: DateTime.now(),
+          createdAt: DateTime.now(),
+        ),
+      ],
+    );
+    final pocketRepo = FakeSavingsPocketRepository();
+    final app = await buildTestApp(
+      authRepo: authRepo,
+      txRepo: txRepo,
+      pocketRepo: pocketRepo,
+    );
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+
+    // Advance past splash + enter PIN
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    for (final d in ['4', '8', '2', '9', '1', '5']) {
+      await tester.tap(find.byKey(Key('pin_key_$d')));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    // Navigate to Progres tab
+    await tester.tap(find.text('Progres'));
+    await tester.pumpAndSettle();
+
+    // Tap Tambah Kantong
+    final addBtn = find.byKey(const Key('add_pocket_button'));
+    await tester.ensureVisible(addBtn);
+    await tester.tap(addBtn);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nama Kantong (mis. Dana Darurat, Upgrade HP)'),
+      'Upgrade HP',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Target Nominal (Rp)'),
+      '4000000',
+    );
+    await tester.tap(find.text('Buat Kantong'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Upgrade HP'), findsOneWidget);
+
+    // Allocate Rp 500.000 to Upgrade HP
+    final fillBtn = find.text('Isi Dana');
+    await tester.ensureVisible(fillBtn);
+    await tester.tap(fillBtn);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'Nominal (Rp)'), '500000');
+    await tester.tap(find.text('Alokasikan Dana'));
+    await tester.pumpAndSettle();
+
+    expect(pocketRepo.pockets.single.allocatedAmount, 500000);
+    authRepo.dispose();
+  });
+
+  testWidgets('1-Tap Routine Template: Create template and record in 1 tap', (tester) async {
+    setViewport(tester, const Size(412, 915));
+
+    final authRepo = FakeAuthRepository(
+      signedIn: true,
+      configuredPin: '482915',
+      initialProfile: const UserProfile(
+        id: 'user-test-4',
+        email: 'agung@example.com',
+        fullName: 'Agung',
+        hasPin: true,
+        savingsTarget: 5000000,
+        savingsTargetTitle: 'Dana Darurat',
+        onboardingCompleted: true,
+        notificationsEnabled: true,
+        reminderHour: 20,
+      ),
+    );
+    final txRepo = FakeTransactionRepository();
+    final app = await buildTestApp(authRepo: authRepo, txRepo: txRepo);
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+
+    // Advance past splash + enter PIN
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    for (final d in ['4', '8', '2', '9', '1', '5']) {
+      await tester.tap(find.byKey(Key('pin_key_$d')));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    // Tap add template on Dashboard
+    final addTplBtn = find.byKey(const Key('add_template_button'));
+    await tester.ensureVisible(addTplBtn);
+    await tester.tap(addTplBtn);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nama Template (mis. Setoran Gaji, Bayar Kos)'),
+      'Setoran Gaji',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nominal Tetap (Rp)'),
+      '250000',
+    );
+    await tester.tap(find.text('Simpan Template'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Setoran Gaji'), findsOneWidget);
+
+    // 1-Tap to record transaction
+    await tester.tap(find.text('Setoran Gaji'));
+    await tester.pumpAndSettle();
+
+    expect(txRepo.items.length, 1);
+    expect(txRepo.items.single.amount, 250000);
+    authRepo.dispose();
+  });
+
+  testWidgets('Privacy Mode & Savings Simulator work cleanly', (tester) async {
+    setViewport(tester, const Size(412, 915));
+
+    final authRepo = FakeAuthRepository(
+      signedIn: true,
+      configuredPin: '482915',
+      initialProfile: const UserProfile(
+        id: 'user-test-5',
+        email: 'agung@example.com',
+        fullName: 'Agung',
+        hasPin: true,
+        savingsTarget: 5000000,
+        savingsTargetTitle: 'Dana Darurat',
+        onboardingCompleted: true,
+        notificationsEnabled: true,
+        reminderHour: 20,
+      ),
+    );
+    final txRepo = FakeTransactionRepository(
+      seed: [
+        TransactionItem(
+          id: 'tx-priv-1',
+          userId: 'user-test-5',
+          type: TransactionType.saving,
+          amount: 1000000,
+          category: 'salary',
+          occurredAt: DateTime.now(),
+          createdAt: DateTime.now(),
+        ),
+      ],
+    );
+    final app = await buildTestApp(authRepo: authRepo, txRepo: txRepo);
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    for (final d in ['4', '8', '2', '9', '1', '5']) {
+      await tester.tap(find.byKey(Key('pin_key_$d')));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    // 1. Toggle privacy mode on Dashboard
+    expect(find.text('Rp ••••••'), findsNothing);
+    await tester.tap(find.byKey(const Key('privacy_toggle_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Rp ••••••'), findsWidgets);
+
+    // 2. Navigate to Progres and verify Savings Simulator calculates estimated date
+    await tester.tap(find.text('Progres'));
+    await tester.pumpAndSettle();
+
+    final estFinder = find.byKey(const Key('simulator_estimated_date'));
+    await tester.scrollUntilVisible(
+      estFinder,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(estFinder, findsOneWidget);
+    expect(find.textContaining('80 hari'), findsOneWidget);
+
+    // 3. Switch to Simulasi Bebas (not connected to any target)
+    final customModeChip = find.byKey(const Key('sim_mode_custom'));
+    await tester.scrollUntilVisible(
+      customModeChip,
+      -150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(customModeChip);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('simulator_custom_goal_field')),
+      '2000000',
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('40 hari'), findsOneWidget);
+
+    authRepo.dispose();
+  });
+
+  testWidgets('Wishlist Keinginan: Add item and convert to Kantong Impian', (tester) async {
+    setViewport(tester, const Size(412, 915));
+
+    final authRepo = FakeAuthRepository(
+      signedIn: true,
+      configuredPin: '482915',
+      initialProfile: const UserProfile(
+        id: 'user-test-6',
+        email: 'agung@example.com',
+        fullName: 'Agung',
+        hasPin: true,
+        savingsTarget: 5000000,
+        savingsTargetTitle: 'Dana Darurat',
+        onboardingCompleted: true,
+        notificationsEnabled: true,
+        reminderHour: 20,
+      ),
+    );
+    final txRepo = FakeTransactionRepository(
+      seed: [
+        TransactionItem(
+          id: 'tx-wish-1',
+          userId: 'user-test-6',
+          type: TransactionType.saving,
+          amount: 500000,
+          category: 'salary',
+          occurredAt: DateTime.now(),
+          createdAt: DateTime.now(),
+        ),
+      ],
+    );
+    final pocketRepo = FakeSavingsPocketRepository();
+    final app = await buildTestApp(
+      authRepo: authRepo,
+      txRepo: txRepo,
+      pocketRepo: pocketRepo,
+    );
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    for (final d in ['4', '8', '2', '9', '1', '5']) {
+      await tester.tap(find.byKey(Key('pin_key_$d')));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Progres'));
+    await tester.pumpAndSettle();
+
+    final addWishBtn = find.byKey(const Key('add_wishlist_button'));
+    await tester.scrollUntilVisible(
+      addWishBtn,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(addWishBtn);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nama Barang / Keinginan (mis. Sepatu Running)'),
+      'Sepatu Running',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Harga Perkiraan (Rp)'),
+      '300000',
+    );
+    await tester.tap(find.text('Simpan Wishlist'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sepatu Running'), findsOneWidget);
+    expect(find.text('Saldo Cukup!'), findsOneWidget);
+
     authRepo.dispose();
   });
 }

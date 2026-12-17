@@ -11,6 +11,10 @@ import '../../auth/application/auth_controller.dart';
 import '../../transactions/application/transactions_controller.dart';
 import '../../transactions/domain/transaction_category.dart';
 import '../../transactions/presentation/quick_add_sheet.dart';
+import '../application/savings_pockets_controller.dart';
+import 'savings_pockets_section.dart';
+import 'savings_simulator_card.dart';
+import 'wishlist_section.dart';
 
 class SavingsProgressScreen extends ConsumerWidget {
   const SavingsProgressScreen({super.key});
@@ -66,8 +70,12 @@ class SavingsProgressScreen extends ConsumerWidget {
           ? const AppLoadingView(message: 'Menghitung progres tabungan...')
           : RefreshIndicator(
               color: palette.sageText,
-              onRefresh: () =>
+              onRefresh: () async {
+                await Future.wait([
                   ref.read(transactionsControllerProvider.notifier).refresh(),
+                  ref.read(savingsPocketsControllerProvider.notifier).refresh(),
+                ]);
+              },
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(
                   AppTokens.space16,
@@ -264,7 +272,7 @@ class SavingsProgressScreen extends ConsumerWidget {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    'Rekomendasi harian: Sisihkan Rp ${CurrencyFormatter.formatCompactIdr(dailyNeeded)}/hari untuk tepat waktu.',
+                                    'Rekomendasi harian: Sisihkan ${CurrencyFormatter.formatCompactIdr(dailyNeeded)}/hari untuk tepat waktu.',
                                     style: textTheme.bodySmall?.copyWith(
                                       color: palette.sageText,
                                       fontWeight: FontWeight.w600,
@@ -303,6 +311,25 @@ class SavingsProgressScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
+                  ),
+
+                  const SizedBox(height: AppTokens.space24),
+
+                  // Multi-Target Pockets (Kantong Impian)
+                  SavingsPocketsSection(totalBalance: currentBalance),
+
+                  const SizedBox(height: AppTokens.space24),
+
+                  // Wishlist Keinginan
+                  WishlistSection(totalBalance: currentBalance),
+
+                  const SizedBox(height: AppTokens.space24),
+
+                  // Savings Simulator & Calculator
+                  SavingsSimulatorCard(
+                    remainingAmount: remaining,
+                    targetTitle:
+                        profile?.savingsTargetTitle ?? 'Target Tabungan Utama',
                   ),
 
                   const SizedBox(height: AppTokens.space24),
@@ -479,7 +506,7 @@ class _EditTargetSheetState extends ConsumerState<_EditTargetSheet> {
     _titleCtrl = TextEditingController(text: widget.initialTitle);
     _amountCtrl = TextEditingController(
       text: widget.initialTarget > 0
-          ? widget.initialTarget.round().toString()
+          ? CurrencyFormatter.formatPlainNumber(widget.initialTarget.round())
           : '',
     );
     _deadline = widget.initialDeadline;
@@ -532,7 +559,10 @@ class _EditTargetSheetState extends ConsumerState<_EditTargetSheet> {
             TextFormField(
               controller: _amountCtrl,
               keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                ThousandsSeparatorInputFormatter(),
+              ],
               decoration: const InputDecoration(
                 labelText: 'Nominal Target (Rp)',
                 prefixText: 'Rp ',

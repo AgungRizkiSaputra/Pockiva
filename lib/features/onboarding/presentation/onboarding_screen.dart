@@ -17,7 +17,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController(text: 'Dana Darurat');
-  final _amountController = TextEditingController(text: '5000000');
+  final _amountController = TextEditingController(text: '5.000.000');
 
   int _step = 0;
   DateTime? _deadline;
@@ -297,11 +297,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             key: const Key('target_amount_field'),
             controller: _amountController,
             keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              ThousandsSeparatorInputFormatter(),
+            ],
             decoration: const InputDecoration(
               labelText: 'Nominal Target (Rp)',
               prefixText: 'Rp ',
-              hintText: '5000000',
+              hintText: '5.000.000',
             ),
             validator: (value) {
               final parsed = InputValidators.parseKeypadAmount(value ?? '');
@@ -313,8 +316,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             spacing: AppTokens.space8,
             runSpacing: AppTokens.space8,
             children: _presetAmounts.map((preset) {
+              final formattedPreset =
+                  CurrencyFormatter.formatPlainNumber(preset.toInt());
               final isSelected =
-                  _amountController.text == preset.toInt().toString();
+                  InputValidators.parseKeypadAmount(_amountController.text) ==
+                      preset;
               return ActionChip(
                 backgroundColor: isSelected ? palette.sageSurface : palette.surfaceSubtle,
                 side: BorderSide(
@@ -329,7 +335,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 ),
                 onPressed: () {
                   setState(() {
-                    _amountController.text = preset.toInt().toString();
+                    _amountController.text = formattedPreset;
                   });
                 },
               );

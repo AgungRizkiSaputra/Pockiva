@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/security/biometric_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/theme_provider.dart';
@@ -310,6 +311,71 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   trailing: Icon(Icons.chevron_right_rounded, color: palette.inkSecondary),
                   onTap: () => _ChangePinSheet.show(context),
+                ),
+                Divider(color: palette.border, height: 1, indent: AppTokens.space16),
+                SwitchListTile(
+                  key: const Key('biometric_toggle'),
+                  secondary: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: palette.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.fingerprint_rounded,
+                      size: 20,
+                      color: palette.inkPrimary,
+                    ),
+                  ),
+                  title: Text(
+                    'Buka dengan Sidik Jari',
+                    style: textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: palette.inkPrimary,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Gunakan biometrik perangkat untuk membuka aplikasi lebih cepat.',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: palette.inkSecondary,
+                    ),
+                  ),
+                  value: ref.watch(biometricEnabledProvider),
+                  activeThumbColor: palette.sageText,
+                  onChanged: (enabled) async {
+                    final messenger = ScaffoldMessenger.maybeOf(context);
+                    if (!enabled) {
+                      await ref
+                          .read(biometricEnabledProvider.notifier)
+                          .setEnabled(false);
+                      return;
+                    }
+                    final bio = ref.read(biometricServiceProvider);
+                    final supported = await bio.isSupported();
+                    if (!supported) {
+                      messenger?.showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Perangkat ini belum mengaktifkan sidik jari / biometrik.',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+                    final ok = await bio.authenticate(
+                      reason: 'Verifikasi sidik jari untuk mengaktifkan fitur ini',
+                    );
+                    if (!ok) return;
+                    await ref
+                        .read(biometricEnabledProvider.notifier)
+                        .setEnabled(true);
+                    messenger?.showSnackBar(
+                      const SnackBar(
+                        content: Text('Login sidik jari berhasil diaktifkan.'),
+                      ),
+                    );
+                  },
                 ),
                 Divider(color: palette.border, height: 1, indent: AppTokens.space16),
                 ListTile(

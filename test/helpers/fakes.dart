@@ -8,6 +8,8 @@ import 'package:tabungan_pribadi/features/auth/domain/user_profile.dart';
 import 'package:tabungan_pribadi/features/gamification/data/gamification_repository.dart';
 import 'package:tabungan_pribadi/features/gamification/domain/gamification_models.dart';
 import 'package:tabungan_pribadi/features/insights/domain/financial_summary.dart';
+import 'package:tabungan_pribadi/features/savings/data/savings_pocket_repository.dart';
+import 'package:tabungan_pribadi/features/savings/domain/savings_pocket.dart';
 import 'package:tabungan_pribadi/features/transactions/data/transaction_repository.dart';
 import 'package:tabungan_pribadi/features/transactions/domain/transaction_category.dart';
 import 'package:tabungan_pribadi/features/transactions/domain/transaction_item.dart';
@@ -287,4 +289,55 @@ class FakeGamificationRepository implements GamificationRepository {
 
   @override
   Future<List<UnlockedBadge>> fetchUnlockedBadges() async => badges;
+}
+
+class FakeSavingsPocketRepository implements SavingsPocketRepository {
+  FakeSavingsPocketRepository({List<SavingsPocket>? initialPockets})
+      : pockets = List<SavingsPocket>.from(initialPockets ?? const []);
+
+  final List<SavingsPocket> pockets;
+
+  @override
+  Future<List<SavingsPocket>> fetchPockets() async =>
+      List<SavingsPocket>.from(pockets);
+
+  @override
+  Future<SavingsPocket> createPocket({
+    required String title,
+    required double targetAmount,
+    double allocatedAmount = 0,
+    DateTime? deadline,
+    String iconKey = 'savings',
+    int colorHex = 0xFF10B981,
+    bool isPrimary = false,
+  }) async {
+    final created = SavingsPocket(
+      id: 'pocket-${pockets.length + 1}',
+      userId: 'user-test-1',
+      title: title,
+      targetAmount: targetAmount,
+      allocatedAmount: allocatedAmount,
+      deadline: deadline,
+      iconKey: iconKey,
+      colorHex: colorHex,
+      isPrimary: isPrimary,
+      createdAt: DateTime.now(),
+    );
+    pockets.add(created);
+    return created;
+  }
+
+  @override
+  Future<SavingsPocket> updatePocket(SavingsPocket pocket) async {
+    final idx = pockets.indexWhere((p) => p.id == pocket.id);
+    if (idx >= 0) {
+      pockets[idx] = pocket;
+    }
+    return pocket;
+  }
+
+  @override
+  Future<void> deletePocket(String id) async {
+    pockets.removeWhere((p) => p.id == id);
+  }
 }

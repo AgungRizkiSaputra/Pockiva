@@ -47,6 +47,9 @@ class SecureStorageKeys {
   static const String cachedProfileJson = 'sec_cached_profile';
   static const String cachedStreakJson = 'sec_cached_streak';
   static const String cachedBadgesJson = 'sec_cached_badges';
+  static const String savingsPocketsJson = 'sec_savings_pockets';
+  static const String transactionTemplatesJson = 'sec_tx_templates';
+  static const String wishlistItemsJson = 'sec_wishlist_items';
 }
 
 final secureStorageProvider = Provider<SecureStorageService>((ref) {

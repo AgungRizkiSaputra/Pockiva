@@ -453,6 +453,27 @@ class AuthController extends StateNotifier<AuthControllerState> {
     }
   }
 
+  /// Unlocks the session after OS-level biometric verification succeeds.
+  Future<void> unlockWithBiometrics() async {
+    final profile = state.profile;
+    if (profile == null) return;
+
+    _pinVerifiedInSession = true;
+    if (!profile.onboardingCompleted) {
+      state = AuthControllerState(
+        status: AuthStatus.needsOnboarding,
+        profile: profile,
+      );
+    } else {
+      await _inactivityGuard.start();
+      state = AuthControllerState(
+        status: AuthStatus.authenticated,
+        profile: profile,
+      );
+      unawaited(_syncFcmTokenIfEnabled(profile));
+    }
+  }
+
   Future<String?> updateFullName(String fullName) async {
     final repo = _repository;
     if (repo == null) return 'Backend belum terkonfigurasi.';

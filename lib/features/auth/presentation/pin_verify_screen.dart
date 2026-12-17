@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/security/biometric_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/pin_pad_widget.dart';
@@ -14,6 +15,29 @@ class PinVerifyScreen extends ConsumerStatefulWidget {
 
 class _PinVerifyScreenState extends ConsumerState<PinVerifyScreen> {
   String _pin = '';
+  bool _biometricPrompted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _biometricPrompted) return;
+      _biometricPrompted = true;
+      if (ref.read(biometricEnabledProvider)) {
+        _tryBiometricUnlock();
+      }
+    });
+  }
+
+  Future<void> _tryBiometricUnlock() async {
+    final bio = ref.read(biometricServiceProvider);
+    final supported = await bio.isSupported();
+    if (!supported || !mounted) return;
+    final ok = await bio.authenticate();
+    if (ok && mounted) {
+      await ref.read(authControllerProvider.notifier).unlockWithBiometrics();
+    }
+  }
 
   Future<void> _onDigit(String digit) async {
     if (_pin.length >= 6) return;
@@ -119,6 +143,30 @@ class _PinVerifyScreenState extends ConsumerState<PinVerifyScreen> {
                     ),
                   ),
                   const SizedBox(height: AppTokens.space28),
+                  if (ref.watch(biometricEnabledProvider)) ...[
+                    OutlinedButton.icon(
+                      key: const Key('biometric_unlock_button'),
+                      onPressed: authState.isBusy ? null : _tryBiometricUnlock,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: palette.sageText,
+                        side: BorderSide(color: palette.sageBorder),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 10,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppTokens.radiusPill),
+                        ),
+                      ),
+                      icon: const Icon(Icons.fingerprint_rounded, size: 20),
+                      label: const Text(
+                        'Buka dengan Sidik Jari',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    const SizedBox(height: AppTokens.space20),
+                  ],
                   PinPadWidget(
                     pinLength: _pin.length,
                     isBusy: authState.isBusy,

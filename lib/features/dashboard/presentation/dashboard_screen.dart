@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/theme/privacy_mode_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/sync_status_badge.dart';
@@ -14,6 +15,7 @@ import '../../transactions/domain/transaction_item.dart';
 import '../../transactions/presentation/quick_add_sheet.dart';
 import '../../transactions/presentation/transaction_detail_sheet.dart';
 import '../../transactions/presentation/transaction_list_tile.dart';
+import '../../transactions/presentation/transaction_templates_strip.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -36,6 +38,7 @@ class DashboardScreen extends ConsumerWidget {
     final remaining = summary.remainingToTarget(target);
     final effectiveStreak = gamificationState.streak.effectiveStreak();
     final recentItems = txState.allTransactions.take(5).toList();
+    final isPrivate = ref.watch(balancePrivacyProvider);
 
     final greeting = DateFormatter.greetingForHour(DateTime.now().hour);
     final userInitials = profile?.initials ?? 'U';
@@ -251,12 +254,16 @@ class DashboardScreen extends ConsumerWidget {
             progressRatio: progressRatio,
             progressPct: progressPct,
             remaining: remaining,
+            isPrivate: isPrivate,
+            onTogglePrivacy: () =>
+                ref.read(balancePrivacyProvider.notifier).toggle(),
             onViewProgress: () => context.go('/savings'),
           ),
           summaryCard: _MonthlyFlowCard(
             monthSavings: summary.monthSavings,
             monthExpenses: summary.monthExpenses,
             monthNet: summary.monthNet,
+            isPrivate: isPrivate,
             onViewInsights: () => context.go('/insights'),
           ),
           recentSection: _RecentTransactionsSection(
@@ -323,6 +330,8 @@ class DashboardScreen extends ConsumerWidget {
                     heroCard,
                     const SizedBox(height: AppTokens.space16),
                     summaryCard,
+                    const SizedBox(height: AppTokens.space20),
+                    const TransactionTemplatesStrip(),
                   ],
                 ),
               ),
@@ -349,6 +358,8 @@ class DashboardScreen extends ConsumerWidget {
         heroCard,
         const SizedBox(height: AppTokens.space16),
         summaryCard,
+        const SizedBox(height: AppTokens.space20),
+        const TransactionTemplatesStrip(),
         const SizedBox(height: AppTokens.space24),
         recentSection,
       ],
@@ -369,6 +380,8 @@ class _SavingsHeroCard extends StatelessWidget {
     required this.progressRatio,
     required this.progressPct,
     required this.remaining,
+    required this.isPrivate,
+    required this.onTogglePrivacy,
     required this.onViewProgress,
   });
 
@@ -380,6 +393,8 @@ class _SavingsHeroCard extends StatelessWidget {
   final double progressRatio;
   final double progressPct;
   final double remaining;
+  final bool isPrivate;
+  final VoidCallback onTogglePrivacy;
   final VoidCallback onViewProgress;
 
   @override
@@ -520,16 +535,41 @@ class _SavingsHeroCard extends StatelessWidget {
                 // Balance Label & Amount Display
                 Row(
                   children: [
-                    Text(
-                      'Total Saldo Tabungan',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: Colors.white70,
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: 0.3,
-                        fontSize: 13,
+                    Expanded(
+                      child: Text(
+                        'Total Saldo Tabungan',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: Colors.white70,
+                          fontWeight: FontWeight.w500,
+                          letterSpacing: 0.3,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      key: const Key('privacy_toggle_button'),
+                      tooltip: isPrivate
+                          ? 'Tampilkan Saldo'
+                          : 'Sembunyikan Saldo',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
+                      onPressed: onTogglePrivacy,
+                      icon: Icon(
+                        isPrivate
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 18,
+                        color: Colors.white70,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                       decoration: BoxDecoration(
@@ -553,7 +593,9 @@ class _SavingsHeroCard extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    CurrencyFormatter.formatIdr(totalBalance),
+                    isPrivate
+                        ? 'Rp ••••••'
+                        : CurrencyFormatter.formatIdr(totalBalance),
                     key: const Key('dashboard_total_balance'),
                     style: textTheme.displaySmall?.copyWith(
                       color: Colors.white,
@@ -621,7 +663,9 @@ class _SavingsHeroCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         targetAmount > 0
-                            ? 'Target: ${CurrencyFormatter.formatCompactIdr(targetAmount)}'
+                            ? (isPrivate
+                                ? 'Target: Rp ••••••'
+                                : 'Target: ${CurrencyFormatter.formatCompactIdr(targetAmount)}')
                             : 'Target belum diatur',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -641,7 +685,9 @@ class _SavingsHeroCard extends StatelessWidget {
                         children: [
                           Text(
                             targetAmount > 0 && remaining > 0
-                                ? 'Sisa ${CurrencyFormatter.formatCompactIdr(remaining)}'
+                                ? (isPrivate
+                                    ? 'Sisa Rp ••••••'
+                                    : 'Sisa ${CurrencyFormatter.formatCompactIdr(remaining)}')
                                 : 'Detail Progres',
                             style: textTheme.bodySmall?.copyWith(
                               color: const Color(0xFF60A5FA),
@@ -672,12 +718,14 @@ class _MonthlyFlowCard extends StatelessWidget {
     required this.monthSavings,
     required this.monthExpenses,
     required this.monthNet,
+    required this.isPrivate,
     required this.onViewInsights,
   });
 
   final double monthSavings;
   final double monthExpenses;
   final double monthNet;
+  final bool isPrivate;
   final VoidCallback onViewInsights;
 
   @override
@@ -818,7 +866,9 @@ class _MonthlyFlowCard extends StatelessWidget {
                             ),
                             const SizedBox(height: 10),
                             Text(
-                              CurrencyFormatter.formatIdr(monthSavings),
+                              isPrivate
+                                  ? 'Rp ••••••'
+                                  : CurrencyFormatter.formatIdr(monthSavings),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: textTheme.titleMedium?.copyWith(
@@ -880,7 +930,9 @@ class _MonthlyFlowCard extends StatelessWidget {
                             ),
                             const SizedBox(height: 10),
                             Text(
-                              CurrencyFormatter.formatIdr(monthExpenses),
+                              isPrivate
+                                  ? 'Rp ••••••'
+                                  : CurrencyFormatter.formatIdr(monthExpenses),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: textTheme.titleMedium?.copyWith(
